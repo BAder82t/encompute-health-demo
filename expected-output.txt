@@ -1,0 +1,285 @@
+== Setup: Encompute 0.3.5 release wheel and CLI, fresh virtual environment ==
+Wheel     encompute-0.3.5-cp311-abi3-macosx_11_0_arm64.whl
+SHA-256   ee3b08656443f8471c8c0b2a615096081268a08c999c8488563b467146c9e926  (matches the release's SHA256SUMS)
+Archive   encompute-0.3.5-macos-arm64.tar.gz
+SHA-256   9bd1db3cdfa5372c7330c286fa54f52355a794b0a1d691023ebb9200fea6ab9f  (matches the release's SHA256SUMS)
+CLI       .cache/0.3.5/cli/encompute-0.3.5-macos-arm64/encompute (encompute 0.3.5)
+Python    3.12.11 in the fresh .venv
+Encompute 0.3.5 installed from the release wheel into that .venv
+SYNTHETIC DATA ONLY. Three simulated hospitals; every record is generated here from a
+fixed seed. No real patient, hospital or dataset is involved, and no number below is a
+clinical finding.
+
+== 1. Three simulated hospitals ==
+Each hospital holds its own admissions table (seed 20261211). In a real study each
+table stays on its hospital's systems; here they are written to out/ so you can inspect them.
+   Hospital A   1200 admissions   out/hospital-a.csv
+   Hospital B   1500 admissions   out/hospital-b.csv
+   Hospital C    800 admissions   out/hospital-c.csv
+   Columns: admission_id, age_band, diagnosis, length_of_stay, readmitted_30d. First rows of Hospital A:
+     A-00001  65-79  E11  2  0
+     A-00002  80+  J44  3  0
+     A-00003  45-64  N39  10  0
+
+== 2. The research question, and what each hospital computes locally ==
+Question: the 30-day readmission rate and mean length of stay for each diagnosis,
+across all three hospitals. Each hospital computes 15 totals on its own records (for
+each diagnosis: admissions, readmissions, bed-days) and divides them by a public bound
+(10,000) agreed in advance, so each value is in [0, 1]. Neither the records nor
+these per-hospital totals are sent anywhere in the clear.
+   Hospital A: 15 totals computed; size check within the bound, nothing clipped
+   Hospital B: 15 totals computed; size check within the bound, nothing clipped
+   Hospital C: 15 totals computed; size check within the bound, nothing clipped
+
+== 3. The policy, declared and checked by Encompute ==
+Parties: the research team and Hospitals A, B and C. Each hospital owns one asset, its
+15 totals: readable only by the research team, only inside an aggregate of all three
+hospitals, only for "readmission-study", and charged to a patient-level privacy budget the
+hospital sets (epsilon 3, delta 1e-6). The program sums the three with secure aggregation
+and adds differential-privacy noise at the "strong" level. Encompute's own report:
+   | Aggregation boundary  out
+   | ────────────────────────────────────────────────
+   |   POLICY        tensor contributions are aggregate_only
+   |   MECHANISM     secure aggregation (secagg-bonawitz17 v1)
+   |   participants  hospital-a, hospital-b, hospital-c (3)
+   |   minimum       3
+   |   collusion     private against the coordinator plus 1 colluding party (threshold 3, tolerates 0 dropouts)
+   |   function      sum
+   |   vector        15 values
+   |   encoding      fixed point: clip [0, 1], scale 1048576, modulus 2^40
+   |   overflow      max aggregate 3145728 < 2^40 (checked)
+   |   rounding      ±4.76837158203125e-7 per value; values outside the clip range are clipped
+   |   aggregate to  research
+   |   ✓ individual tensors never released
+   |   ✓ output satisfies the aggregate_only requirement
+   |   individual release   PROHIBITED
+   |   aggregate release    PERMITTED (≥ 3 contributions)
+   |   runtime enforcement  ACTIVE (secure aggregation only; evaluators refuse this program)
+   |   STATUS        SATISFIED
+   | Differential privacy  out
+   | ────────────────────────────────────────────────
+   |   mechanism            discrete_gaussian (clip_norm 1, noise_multiplier 12)
+   |   privacy level        preset=strong, sensitivity_factor=2, effective_noise_multiplier=12 (2x preset 6.0)
+   |   budget               totals-a: privacy unit patient, epsilon 3 delta 1e-6, one release costs epsilon 0.741; the budget affords 13 releases
+   |   budget               totals-b: privacy unit patient, epsilon 3 delta 1e-6, one release costs epsilon 0.741; the budget affords 13 releases
+   |   budget               totals-c: privacy unit patient, epsilon 3 delta 1e-6, one release costs epsilon 0.741; the budget affords 13 releases
+   |   unit bound           each party's whole contribution clipped to L2 norm 1; one privacy unit is charged as if it changed all of it (sensitivity 2 x clip_norm)
+   |   accounting           zCDP, composed across releases (CKS 2020)
+   |   runtime enforcement  ACTIVE (a hash-chained ledger per asset; the coordinator and each owner refuse releases over budget)
+   |   STATUS               SATISFIED
+   Encompute also warns, for each hospital:
+   | the budget protects each patient, but only each party's whole contribution is clipped (to L2 norm 1): one patient is charged as if it could change it entirely (sensitivity 2 x 1, as for an organization). Per-patient clipping needs Poisson sampling (DP-SGD) in an attested workload
+
+== 4. What the policy refuses at compile time ==
+Programs that would release a hospital's own totals, or an aggregate without noise,
+or use the data for another purpose, never compile:
+   The research team asks for Hospital A's totals directly
+      REFUSED ENC2203: output "out" releases information from privacy-budgeted asset totals-a without a privacy mechanism: declare `dp` on its aggregation
+   The research team asks for the exact sum, without noise
+      REFUSED ENC2203: output "out" releases information from privacy-budgeted assets totals-a, totals-b, totals-c without a privacy mechanism: declare `dp` on its aggregation
+   The same aggregate, for a different purpose ("marketing")
+      REFUSED ENC1903: asset totals-a cannot be used for purpose "marketing": it allows only readmission-study
+
+== 5. Encompute's planner chooses the mechanisms ==
+Given only who owns what and the policy, the planner picks the protection, or refuses
+without weakening anything. (The planner's Project API calls each hospital's
+contribution an "update"; here it is the 15 totals.)
+   | encplan1:44f02c7c69a775d6592b7902f159dfe8f3b18538438c3b8320ac1783f6664419
+   | aggregate:update
+   |   across the parties, secure aggregation (threshold 3, colluding ≤ 1) + differential privacy (discrete Gaussian, noise 12.0, clip 1.0)
+   |   estimated 955 ms
+   | RESULT
+   | ALL TRUST REQUIREMENTS SATISFIED
+
+== 6. Checking the program on the synthetic data ==
+Before the hospitals approve a program they can check it computes what it says. Only
+this demo can do this, because it generated all three datasets: Encompute's plaintext
+reference run of the program (no noise, no protection; mode "clear") against the
+totals computed directly from the pooled records.
+   Largest difference over the 15 totals: 4.55e-13  MATCH
+
+== 7. The answer: exact, and what the private release would carry ==
+Exact answer from the pooled synthetic records (only the demo can compute this):
+   Diagnosis                    admissions  readmitted    rate  mean stay
+   I50 Heart failure                   862         250   29.0%     5.44 d
+   J44 COPD                            714         183   25.6%     4.06 d
+   J18 Pneumonia                       764         149   19.5%     4.65 d
+   N39 Urinary tract infection         586          99   16.9%     3.17 d
+   E11 Type 2 diabetes                 574          91   15.9%     3.57 d
+   Part 2 runs the rounds with the release's command-line tool: step 9 releases these
+   totals exactly under a different agreement, step 10 releases them with noise.
+   What the declared mechanism implies (Encompute's noise multiplier and budget
+   accounting; the conversion to counts by this demo): the noise on each released
+   total has standard deviation noise_multiplier x clip_norm (1) x the public bound.
+   level      noise mult.  epsilon/release  releases  noise sd per total
+   standard           4.4            2.180         1              44,000
+   strong            12.0            0.741        13             120,000
+   maximum           36.0            0.230       119             360,000
+   The largest exact total is 4,689. At every named level the noise is many times
+   larger than the totals, so one release would not answer the question. The reason is the
+   warning in step 3: the release clips each hospital's whole contribution, not each
+   patient, so one patient is charged as if they could change a hospital's entire total.
+   Per-patient clipping exists in this release only for DP-SGD model fine-tuning.
+
+== 8. The privacy budget ==
+Each hospital's budget is declared in its asset policy. Encompute's accounting (zCDP,
+composed across releases):
+   budget               totals-a: privacy unit patient, epsilon 3 delta 1e-6, one release costs epsilon 0.741; the budget affords 13 releases
+   budget               totals-b: privacy unit patient, epsilon 3 delta 1e-6, one release costs epsilon 0.741; the budget affords 13 releases
+   budget               totals-c: privacy unit patient, epsilon 3 delta 1e-6, one release costs epsilon 0.741; the budget affords 13 releases
+   A follow-up query with much less noise (noise multiplier 0.5) would cost epsilon 27.8
+   per release; Encompute's accounting: the budget affords 0 such releases. Encompute
+   compiles that program; the refusal happens at run time, when the coordinator checks
+   the release against its privacy ledger. Step 11 runs it.
+
+== 9. A secure-aggregation round across the three hospitals ==
+A different agreement from step 3: here the hospitals accept that the pooled totals are
+released exactly to the research team, with no noise (under step 3's policy Encompute
+refuses this, as step 4 shows). The program is compiled by the wheel and run by the
+release's command-line tool (encompute 0.3.5). Encompute's report on it:
+   |   POLICY        tensor contributions are aggregate_only
+   |   MECHANISM     secure aggregation (secagg-bonawitz17 v1)
+   |   collusion     private against the coordinator plus 1 colluding party (threshold 3, tolerates 0 dropouts)
+   |   encoding      fixed point: clip [0, 1], scale 10000, modulus 2^32
+   |   individual release   PROHIBITED
+   |   aggregate release    PERMITTED (≥ 3 contributions)
+   Each hospital creates its signing key; the public keys form parties.json, which every
+   party obtains out of band. A coordinator process (`encompute aggregate serve`) opens
+   the round; each hospital's own process (`encompute aggregate join`) contributes. They
+   run on this machine and talk on 127.0.0.1; a small local relay (demo/wire.py) passes
+   every request a hospital sends to the coordinator unchanged, and records it.
+   What Hospital A sent to the coordinator, request by request (recorded by the relay):
+     /v1/join         1 x its public keys for this round, signed with its identity key
+     /v1/shares       1 x shares of its mask seeds, each encrypted to one other hospital
+     /v1/masked       1 x its 15 totals, masked
+     /v1/consistency  1 x the list of hospitals still in the round, signed
+     /v1/reveal       1 x the shares that let the coordinator remove the masks from the sum
+   Hospital A's first five totals (I50 admissions, readmitted, bed-days; J44 admissions,
+   readmitted), and what it sent for them:
+     totals           301           89         1582          228           55
+     sent      1418797329   2561979415   2855100297   1735449963   3733227562
+   Hospital A's 15 totals found anywhere in what it sent: 0
+   Hospital B's 15 totals found anywhere in what it sent: 0
+   Hospital C's 15 totals found anywhere in what it sent: 0
+   The three hospitals' masked vectors added together (mod 2^32), first five values:
+                 72239888   1580312040   2236106340     85260363   2159607813
+   Still masked: the coordinator removes the remaining masks only with the shares the
+   hospitals send in the last stage, and those unmask the sum, not any one hospital.
+   The coordinator's own log:
+   | AGGREGATION COMPLETE
+   | Contributors    hospital-a, hospital-b, hospital-c
+   | Dropped         none
+   | Minimum         3 (threshold 3, private against 1 colluding)
+   | Encoding        sum x 15 values, fixed point clip [0, 1] scale 10000 mod 2^32
+   The released pooled totals, and the exact answer from the pooled synthetic records:
+   Diagnosis                    admissions  readmitted  bed-days    rate  exact answer
+   I50 Heart failure                   862         250     4,689   29.0%          same
+   J44 COPD                            714         183     2,900   25.6%          same
+   J18 Pneumonia                       764         149     3,556   19.5%          same
+   N39 Urinary tract infection         586          99     1,856   16.9%          same
+   E11 Type 2 diabetes                 574          91     2,047   15.9%          same
+   Largest difference over the 15 totals: 4.5e-13  EXACT
+   Hospital A's totals found in the coordinator's aggregate, receipt or log: 0
+     (not counting 183: equal to a pooled total, by coincidence)
+   Hospital B's totals found in the coordinator's aggregate, receipt or log: 0
+   Hospital C's totals found in the coordinator's aggregate, receipt or log: 0
+   `encompute aggregate verify` (anyone with the program and parties.json):
+   | AGGREGATION RECEIPT VERIFIED
+   What secure aggregation hides: each hospital's own totals, from the coordinator and
+   from the other hospitals, as long as the coordinator colludes with at most one
+   hospital. What it does not hide: the pooled totals. They are released exactly, and
+   with three hospitals anyone who knows two hospitals' totals can subtract them to get
+   the third. Use it where releasing the pooled totals is acceptable. It also does not
+   prove the sum is right (a malicious coordinator can abort or report a wrong sum; the
+   receipt is a signed claim), and it does not check what a hospital contributes.
+
+== 10. One differentially private release, with the privacy ledger ==
+Step 3's policy: each hospital's totals reach the research team only inside a noised
+aggregate, charged to its patient-level budget (epsilon 3, delta 1e-6). Step 3's program,
+compiled by the wheel, run by the command-line tool with a privacy ledger (`--ledger`).
+The coordinator charges every hospital's ledger before it draws the noise.
+   Diagnosis                             admissions          readmitted            bed-days
+                                   exact   released    exact   released    exact   released
+   I50 Heart failure                 862   -109,152      250     27,898    4,689    -27,634
+   J44 COPD                          714    -24,672      183    102,974    2,900    154,438
+   J18 Pneumonia                     764   -102,925      149   -108,407    3,556     76,466
+   N39 Urinary tract infection       586   -217,192       99    134,118    1,856   -142,207
+   E11 Type 2 diabetes               574     70,115       91    145,827    2,047   -121,267
+   Noise standard deviation on each released total: 120,000 (from the privacy receipt).
+   The largest exact total is 4,689. In 0.3.x the noise hides a whole hospital's
+   contribution, so with three hospitals it swamps the answer; it becomes useful only
+   with many sites, and per-patient bounds for statistics are not in the release.
+   Hospital A's privacy receipt for this release (signed by the coordinator):
+     mechanism discrete_gaussian, noise multiplier 12.0, unit patient; epsilon this release 0.741,
+     spent 0.741 of 3.0; ledger entry 2, ledger root 775bb840969f322a
+   Hospital A's ledger (`encompute privacy budget --ledger ledger --asset totals-a`):
+   | Asset totals-a
+   |   unit          patient
+   |   policy        encprivacy1:7489d17bdc7d86cf
+   |   Budget        epsilon 3  delta 1e-6
+   |   Consumed      epsilon 0.741  (rho 0.01389)
+   |   Remaining     epsilon 2.259
+   |   Ledger        2 (root 775bb840969f322a)
+   |   round 798f41f6  +0.741
+
+== 11. Spending the rest of the budget, and the refusals ==
+The research team keeps asking for the same release until the budget is spent. Each
+release is a new round with new hospital processes; the ledger carries the spend.
+   Release  2  PERMITTED  epsilon this release 0.332, spent 1.073 of 3.0
+   Release  3  PERMITTED  epsilon this release 0.261, spent 1.334 of 3.0
+   Release  4  PERMITTED  epsilon this release 0.224, spent 1.558 of 3.0
+   Release  5  PERMITTED  epsilon this release 0.200, spent 1.757 of 3.0
+   Release  6  PERMITTED  epsilon this release 0.183, spent 1.940 of 3.0
+   Release  7  PERMITTED  epsilon this release 0.169, spent 2.109 of 3.0
+   Release  8  PERMITTED  epsilon this release 0.159, spent 2.268 of 3.0
+   Release  9  PERMITTED  epsilon this release 0.151, spent 2.419 of 3.0
+   Release 10  PERMITTED  epsilon this release 0.143, spent 2.563 of 3.0
+   Release 11  PERMITTED  epsilon this release 0.137, spent 2.700 of 3.0
+   Release 12  PERMITTED  epsilon this release 0.132, spent 2.832 of 3.0
+   Release 13  PERMITTED  epsilon this release 0.127, spent 2.959 of 3.0
+   Release 14  DENIED     error[ENC2201]: RELEASE DENIED: asset totals-a has spent epsilon 2.9595 of 3; this release would bring it to 3.0828 (delta 1e-6)
+   Hospital A's ledger now:
+   |   Budget        epsilon 3  delta 1e-6
+   |   Consumed      epsilon 2.959  (rho 0.18056)
+   |   Remaining     epsilon 0.041
+   |   Ledger        26 (root 3ec71e6748d614b2)
+   The average of all 13 releases is the best the research team can do with the
+   whole budget: noise standard deviation 33,282 per total, largest error 57,293.
+   Still many times the totals.
+   Step 8's follow-up with much less noise (multiplier 0.5), on a fresh ledger:
+     DENIED  error[ENC2201]: RELEASE DENIED: asset totals-a has spent epsilon 0.0000 of 3; this release would bring it to 27.8120 (delta 1e-6)
+   The same program against the study's ledger (its noise makes it another privacy
+   policy, which cannot spend from this ledger):
+     DENIED  error[ENC2202]: the ledger is not asset totals-a's under this privacy policy
+   A coordinator restarted with an empty ledger, to get a new budget. Hospital A's process:
+     REFUSED error[ENC2202]: asset totals-a's ledger: the ledger has 0 entries but 26 were already seen: it was rolled back or reset
+   Each hospital's state file keeps the last ledger checkpoint it saw. Also refused by: B, C
+
+== 12. Summary ==
+Shown, with Encompute 0.3.5 (the release's Python wheel and its command-line tool):
+  - synthetic admissions for three simulated hospitals, generated from a fixed seed;
+  - a policy under which each hospital's totals reach the research team only inside a
+    noised aggregate of all three, checked by Encompute's compiler;
+  - refusals at compile time: one hospital's totals, an un-noised sum, another purpose;
+  - the planner selecting secure aggregation (threshold 3, one colluder) with DP;
+  - a secure-aggregation round across three hospital processes: each sent only masked
+    values, and the pooled totals came out exactly equal to the pooled answer;
+  - one differentially private release, its signed privacy receipt and ledger entry,
+    the rest of the budget spent, and the over-budget release refused (ENC2201), as was
+    a coordinator with a reset ledger (ENC2202);
+  - the honest limit: at this release's privacy bounds the noise is far larger than the
+    totals, even averaged over every release the budget allows.
+Not shown:
+  - useful private accuracy: the release bounds each hospital's whole contribution, not
+    each patient, so with three hospitals the noise swamps the answer; per-patient
+    bounds for statistics are not in the release;
+  - attestation: no TEE is used; the coordinator is not attested and is trusted to add
+    the noise (central DP: it sees the exact sum before noise);
+  - separate machines: all processes run on this machine, talking on 127.0.0.1.
+Limits from the release's KNOWN_LIMITATIONS that apply: secure aggregation does not
+guarantee a correct aggregate (a malicious coordinator can abort or report a wrong sum);
+budgets cover releases through Encompute only; a patient held by several hospitals is
+protected only at group level; the privacy unit is what each hospital declares.
+SYNTHETIC DATA ONLY: these numbers describe no real hospital or patient.
+
+Elapsed from the start of run.sh to the summary: 53 s
