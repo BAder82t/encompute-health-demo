@@ -7,7 +7,7 @@ patient, hospital or dataset is involved. Nothing this demo prints is a clinical
 
 Three simulated hospitals want the 30-day readmission rate and mean length of stay per
 diagnosis across all three. No hospital may see another's records. The demo uses only the
-released Encompute 0.3.5 artifacts: the Python wheel and the `encompute` command-line tool,
+released Encompute 0.3.6 artifacts: the Python wheel and the `encompute` command-line tool,
 each checked against the release's `SHA256SUMS`.
 
 **Part 1, with the wheel (steps 1 to 8).**
@@ -56,9 +56,9 @@ what a hospital contributes.
 ## The honest limit of differential privacy here
 
 The noise on each released total has standard deviation 120,000 at the "strong" level. The
-largest exact total is 4,689. One release in the captured run gave -142,997 heart-failure admissions (exact: 862). Even
+largest exact total is 4,689. One release in the captured run gave 47,836 heart-failure admissions (exact: 862). Even
 the average of all 13 releases the budget allows has a noise standard deviation of 33,282
-(largest error 88,325 in the captured run).
+(largest error 47,904 in the captured run).
 The reason: in 0.3.x the noise hides a whole hospital's contribution, so with three
 hospitals it swamps the answer. It becomes useful only with many sites, and per-patient
 bounds for statistics are not in the release (per-patient clipping exists only for DP-SGD
@@ -110,14 +110,14 @@ the epsilon spent per release and the refusals do not. Abridged:
 ```text
 == 9. A secure-aggregation round across the three hospitals ==
      totals           301           89         1582          228           55
-     sent         6789770   2043643140    894432005   1850132925   3048689648
+     sent       739948088   4141051452   1635085767    729124632    221836614
    Hospital A's 15 totals found anywhere in what it sent: 0
    I50 Heart failure                   862         250     4,689   29.0%          same
    Largest difference over the 15 totals: 4.5e-13  EXACT
    | AGGREGATION RECEIPT VERIFIED
 
 == 10. One differentially private release, with the privacy ledger ==
-   I50 Heart failure                 862   -142,997      250    119,893    4,689   -210,982
+   I50 Heart failure                 862     47,836      250      3,844    4,689     41,871
    Noise standard deviation on each released total: 120,000 (from the privacy receipt).
 
 == 11. Spending the rest of the budget, and the refusals ==
@@ -128,10 +128,10 @@ the epsilon spent per release and the refusals do not. Abridged:
 
 ## Time
 
-Measured on an Apple M3 Max (macOS 26.7.3), from an empty directory (clone, downloads,
-checksums, unpacking, venv, install, demo) to the summary: **108 s** and, in a second run,
-**54 s**. The downloads and setup take about 9 s; the 14 secure-aggregation rounds take most
-of the rest, about 2.6 s each. The ten-minute limit is met.
+Measured on an Apple M3 Max (macOS 26.7.3): the captured 0.3.6 run took **65 s** from the
+start of `run.sh` (downloads, checksums, unpacking, venv, install, demo) to the summary.
+Two runs with an earlier 0.3 release, clone included, took **108 s** and **54 s**. The
+14 secure-aggregation rounds take most of the time. The ten-minute limit is met.
 
 ## Files
 
@@ -140,7 +140,7 @@ of the rest, about 2.6 s each. The ten-minute limit is met.
 - `demo/demo.py`: the demo; the wheel's public Python API and the CLI's documented commands.
 - `demo/rounds.py`: starts the coordinator and hospital processes for one round.
 - `demo/wire.py`: the local relay that records what each hospital sends (127.0.0.1 only).
-- `expected-output.txt`: a captured run (Encompute 0.3.5, macOS arm64).
+- `expected-output.txt`: a captured run (Encompute 0.3.6, macOS arm64).
 
 ## Licence
 

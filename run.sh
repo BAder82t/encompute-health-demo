@@ -13,7 +13,7 @@
 # coordinator and hospital processes talk to each other on 127.0.0.1 only.
 set -euo pipefail
 START=$(date +%s)
-VERSION="${ENCOMPUTE_VERSION:-0.3.5}"
+VERSION="${ENCOMPUTE_VERSION:-0.3.6}"
 RELEASE="https://github.com/BAder82t/Encompute/releases/download/v${VERSION}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CACHE="$HERE/.cache/$VERSION"
