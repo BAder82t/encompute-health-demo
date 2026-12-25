@@ -45,13 +45,18 @@ listed() {
   awk '{sub(/^\*/, "", $2); print $2}' "$CACHE/SHA256SUMS" | grep -E "^$1\$" | head -n 1 || true
 }
 
+# sha256 FILE: sha256sum on Linux, shasum on macOS.
+sha256() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'
+}
+
 # fetch NAME: download a release asset (unless cached) and refuse it unless
 # its SHA-256 is the one the release's SHA256SUMS lists.
 fetch() {
   local name="$1" expected actual
   expected="$(awk -v f="$name" '{n = $2; sub(/^\*/, "", n)} n == f {print $1}' "$CACHE/SHA256SUMS")"
   [ -f "$CACHE/$name" ] || curl -fsSL --proto '=https' -o "$CACHE/$name" "$RELEASE/$name"
-  actual="$(shasum -a 256 "$CACHE/$name" | awk '{print $1}')"
+  actual="$(sha256 "$CACHE/$name")"
   if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
     echo "CHECKSUM MISMATCH for $name (expected $expected, got $actual); nothing installed" >&2
     rm -f "$CACHE/$name"
