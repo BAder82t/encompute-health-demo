@@ -85,7 +85,8 @@ hospital declares.
 ```
 
 Requirements: macOS on Apple Silicon or Linux x86_64, Python 3.11 or later, `curl`, `tar`,
-and access to github.com. `run.sh` downloads the release's `SHA256SUMS`, the wheel and the
+and access to github.com. On Linux the command-line tool needs glibc 2.39 or later (Ubuntu
+24.04, Debian 13) and `libgomp` (`apt install libgomp1`). `run.sh` downloads the release's `SHA256SUMS`, the wheel and the
 CLI archive for your platform (names taken from `SHA256SUMS`), refuses either file if its
 SHA-256 does not match, unpacks the CLI archive inside the project
 (`.cache/<version>/cli/`), creates a fresh `.venv`, installs the wheel with
