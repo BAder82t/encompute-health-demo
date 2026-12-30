@@ -58,7 +58,7 @@ what a hospital contributes.
 The noise on each released total has standard deviation 120,000 at the "strong" level. The
 largest exact total is 4,689. One release in the captured run gave 105,062 heart-failure admissions (exact: 862). Even
 the average of all 13 releases the budget allows has a noise standard deviation of 33,282
-(largest error 47,904 in the captured run).
+(largest error 60,757 in the captured run).
 The reason: in 0.3.x the noise hides a whole hospital's contribution, so with three
 hospitals it swamps the answer. It becomes useful only with many sites, and per-patient
 bounds for statistics are not in the release (per-patient clipping exists only for DP-SGD
