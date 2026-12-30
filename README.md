@@ -47,7 +47,7 @@ each checked against the release's `SHA256SUMS`.
 
 It hides each hospital's own totals from the coordinator and from the other hospitals,
 as long as the coordinator colludes with at most one hospital. It does **not** hide the
-pooled totals: they are released exactly. With three hospitals, anyone who knows two
+pooled totals: they are released exactly, and the coordinator sees them. With three hospitals, anyone who knows two
 hospitals' totals can subtract them to get the third. Use it where releasing the pooled
 totals is acceptable. It does not prove the sum is correct (a malicious coordinator can
 abort a round or report a wrong sum; the receipt is a signed claim), and it does not check
