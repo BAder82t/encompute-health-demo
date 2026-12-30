@@ -1,11 +1,11 @@
-== Setup: Encompute 0.3.6 release wheel and CLI, fresh virtual environment ==
-Wheel     encompute-0.3.6-cp311-abi3-macosx_11_0_arm64.whl
-SHA-256   22821b191a2d05254fc03dc411fcb7365b6a6a24d86cc752f201aa57b142d427  (matches the release's SHA256SUMS)
-Archive   encompute-0.3.6-macos-arm64.tar.gz
-SHA-256   370a562adbba4bc64a670a4b9b2c40d6bfbd4e8fd9a9f577c5f23b9b820ef062  (matches the release's SHA256SUMS)
-CLI       .cache/0.3.6/cli/encompute-0.3.6-macos-arm64/encompute (encompute 0.3.6)
+== Setup: Encompute 0.3.8 release wheel and CLI, fresh virtual environment ==
+Wheel     encompute-0.3.8-cp311-abi3-macosx_11_0_arm64.whl
+SHA-256   8b5fe619ef0703c87cad18238816f85660da2161f330e31773825a728b2bed7a  (matches the release's SHA256SUMS)
+Archive   encompute-0.3.8-macos-arm64.tar.gz
+SHA-256   73c2c63bf2caef359e83f1994322287fc43027c6c7710b7f2c0b41425bb3b48f  (matches the release's SHA256SUMS)
+CLI       .cache/0.3.8/cli/encompute-0.3.8-macos-arm64/encompute (encompute 0.3.8)
 Python    3.12.11 in the fresh .venv
-Encompute 0.3.6 installed from the release wheel into that .venv
+Encompute 0.3.8 installed from the release wheel into that .venv
 SYNTHETIC DATA ONLY. Three simulated hospitals; every record is generated here from a
 fixed seed. No real patient, hospital or dataset is involved, and no number below is a
 clinical finding.
@@ -136,7 +136,7 @@ composed across releases):
 A different agreement from step 3: here the hospitals accept that the pooled totals are
 released exactly to the research team, with no noise (under step 3's policy Encompute
 refuses this, as step 4 shows). The program is compiled by the wheel and run by the
-release's command-line tool (encompute 0.3.6). Encompute's report on it:
+release's command-line tool (encompute 0.3.8). Encompute's report on it:
    |   POLICY        tensor contributions are aggregate_only
    |   MECHANISM     secure aggregation (secagg-bonawitz17 v1)
    |   collusion     private against the coordinator plus 1 colluding party (threshold 3, tolerates 0 dropouts)
@@ -157,12 +157,12 @@ release's command-line tool (encompute 0.3.6). Encompute's report on it:
    Hospital A's first five totals (I50 admissions, readmitted, bed-days; J44 admissions,
    readmitted), and what it sent for them:
      totals           301           89         1582          228           55
-     sent       739948088   4141051452   1635085767    729124632    221836614
+     sent      2269865200   3414164184   3093021957   2171436397   2920292767
    Hospital A's 15 totals found anywhere in what it sent: 0
    Hospital B's 15 totals found anywhere in what it sent: 0
    Hospital C's 15 totals found anywhere in what it sent: 0
    The three hospitals' masked vectors added together (mod 2^32), first five values:
-               2697239259   3276908813    560261372   1414293835   2231331147
+               2249327071   2838908526   2031004995   2285501932   3196353924
    Still masked: the coordinator removes the remaining masks only with the shares the
    hospitals send in the last stage, and those unmask the sum, not any one hospital.
    The coordinator's own log:
@@ -200,18 +200,18 @@ compiled by the wheel, run by the command-line tool with a privacy ledger (`--le
 The coordinator charges every hospital's ledger before it draws the noise.
    Diagnosis                             admissions          readmitted            bed-days
                                    exact   released    exact   released    exact   released
-   I50 Heart failure                 862     47,836      250      3,844    4,689     41,871
-   J44 COPD                          714     85,958      183      5,846    2,900   -102,450
-   J18 Pneumonia                     764   -114,554      149     59,176    3,556     84,425
-   N39 Urinary tract infection       586   -177,301       99     -6,492    1,856    -14,179
-   E11 Type 2 diabetes               574     82,350       91    137,471    2,047    -62,689
+   I50 Heart failure                 862    105,062      250    -99,479    4,689    -29,591
+   J44 COPD                          714    -10,862      183   -186,897    2,900   -108,994
+   J18 Pneumonia                     764   -113,012      149    -75,037    3,556   -256,593
+   N39 Urinary tract infection       586   -114,333       99   -141,774    1,856    -18,445
+   E11 Type 2 diabetes               574    -33,634       91     75,567    2,047    165,069
    Noise standard deviation on each released total: 120,000 (from the privacy receipt).
    The largest exact total is 4,689. In 0.3.x the noise hides a whole hospital's
    contribution, so with three hospitals it swamps the answer; it becomes useful only
    with many sites, and per-patient bounds for statistics are not in the release.
    Hospital A's privacy receipt for this release (signed by the coordinator):
      mechanism discrete_gaussian, noise multiplier 12.0, unit patient; epsilon this release 0.741,
-     spent 0.741 of 3.0; ledger entry 2, ledger root 71cda3bcf5327ac1
+     spent 0.741 of 3.0; ledger entry 2, ledger root 4f0a23b91950c05a
    Hospital A's ledger (`encompute privacy budget --ledger ledger --asset totals-a`):
    | Asset totals-a
    |   unit          patient
@@ -219,8 +219,8 @@ The coordinator charges every hospital's ledger before it draws the noise.
    |   Budget        epsilon 3  delta 1e-6
    |   Consumed      epsilon 0.741  (rho 0.01389)
    |   Remaining     epsilon 2.259
-   |   Ledger        2 (root 71cda3bcf5327ac1)
-   |   round 24f61fc6  +0.741
+   |   Ledger        2 (root 4f0a23b91950c05a)
+   |   round b9daa627  +0.741
 
 == 11. Spending the rest of the budget, and the refusals ==
 The research team keeps asking for the same release until the budget is spent. Each
@@ -242,9 +242,9 @@ release is a new round with new hospital processes; the ledger carries the spend
    |   Budget        epsilon 3  delta 1e-6
    |   Consumed      epsilon 2.959  (rho 0.18056)
    |   Remaining     epsilon 0.041
-   |   Ledger        26 (root 4e9ac36284e905dc)
+   |   Ledger        26 (root 2a3b19eb930cf457)
    The average of all 13 releases is the best the research team can do with the
-   whole budget: noise standard deviation 33,282 per total, largest error 47,904.
+   whole budget: noise standard deviation 33,282 per total, largest error 60,757.
    Still many times the totals.
    Step 8's follow-up with much less noise (multiplier 0.5), on a fresh ledger:
      DENIED  error[ENC2201]: RELEASE DENIED: asset totals-a has spent epsilon 0.0000 of 3; this release would bring it to 27.8120 (delta 1e-6)
@@ -256,7 +256,7 @@ release is a new round with new hospital processes; the ledger carries the spend
    Each hospital's state file keeps the last ledger checkpoint it saw. Also refused by: B, C
 
 == 12. Summary ==
-Shown, with Encompute 0.3.6 (the release's Python wheel and its command-line tool):
+Shown, with Encompute 0.3.8 (the release's Python wheel and its command-line tool):
   - synthetic admissions for three simulated hospitals, generated from a fixed seed;
   - a policy under which each hospital's totals reach the research team only inside a
     noised aggregate of all three, checked by Encompute's compiler;
